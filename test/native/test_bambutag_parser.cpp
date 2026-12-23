@@ -36,6 +36,16 @@ int main() {
     CHECK(d.color_r == 0xFF && d.color_g == 0x66, "colour parsed");
     CHECK(d.hotend_max == 230 && d.hotend_min == 200, "hotend temps parsed");
 
+    const uint8_t tray[16] = {0x02, 0x45, 0xE8, 0x9E, 0x3C, 0x59, 0x46, 0xD1,
+                              0xBE, 0xDD, 0x3E, 0x63, 0x24, 0xE1, 0x4A, 0xD3};
+    memcpy(blocks[5], tray, 16);
+    CHECK(parseBambuBlocks(blocks, d) && strcmp(d.tray_uuid, "0245E89E3C5946D1BEDD3E6324E14AD3") == 0,
+          "block 9 tray UUID preserves all 16 bytes, including leading zero");
+    memset(blocks[5], 0, 16);
+    CHECK(parseBambuBlocks(blocks, d) && d.tray_uuid[0] == '\0', "missing UUID clears old identity but preserves filament data");
+    memset(blocks[5], 0xFF, 16);
+    CHECK(parseBambuBlocks(blocks, d) && d.tray_uuid[0] == '\0', "all-FF UUID is rejected");
+
     // #257: a failed/never-read block reaches the parser zeroed, not as stack
     // garbage. A zeroed identity block must not yield a usable spool.
     makeTag(blocks);

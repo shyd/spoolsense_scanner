@@ -420,10 +420,12 @@ void ApplicationManager::handleSpoolDetected(const AppMessage& msg) {
         msg.payload.spoolDetected.kg_remaining);
 
 #ifndef NATIVE_TEST
-    // Every scan goes to Spoolman (#402), whatever the mode or the sync flag
-    if (SpoolmanManager::getInstance().isConfigured()) {
-        SpoolmanManager::getInstance().reportScan(msg.payload.spoolDetected.spool_id,
-                                                  msg.payload.spoolDetected.tag_format);
+    // Report the database identity, not the physical chip UID, for Bambu.
+    const auto& detected = msg.payload.spoolDetected;
+    const bool isBambu = strcmp(detected.tag_format, "bambu") == 0;
+    const char* scanIdentity = spoolmanScanIdentity(detected.tag_format, detected.spool_id, detected.tray_uuid);
+    if (scanIdentity && SpoolmanManager::getInstance().isConfigured()) {
+        SpoolmanManager::getInstance().reportScan(scanIdentity, detected.tag_format);
     }
 #endif
 
@@ -613,7 +615,7 @@ void ApplicationManager::handleSpoolDetected(const AppMessage& msg) {
 #ifndef NATIVE_TEST
     // Spoolman sync: auto-update remaining weight (SELF_DIRECTED mode only)
     // Suppress flag can gate this per-tag (e.g., after batch write to Spoolman)
-    if (automationMode == AutomationMode::SELF_DIRECTED &&
+    if (!isBambu && automationMode == AutomationMode::SELF_DIRECTED &&
         SpoolmanManager::getInstance().isConfigured() &&
         !msg.payload.spoolDetected.suppress_spoolman_sync) {
         enqueueSpoolmanSync(msg.payload.spoolDetected);
@@ -631,8 +633,11 @@ void ApplicationManager::handleSpoolDetected(const AppMessage& msg) {
                         strcmp(fmt, "OpenTag3D") == 0 ||
                         strcmp(fmt, "OpenSpool") == 0 ||
                         strcmp(fmt, "OpenPrintTag") == 0);
-        if (isSmart) {
+        // Bambu inventory is read-only: the AMS/inventory integration owns
+        // registration and consumption; a missing UUID must not create a spool.
+        if (isSmart || (isBambu && scanIdentity)) {
             SpoolmanSyncRequest req = {};
+            if (isBambu) memcpy(req.tray_uuid, detected.tray_uuid, sizeof(req.tray_uuid));
             strncpy(req.spool_id, msg.payload.spoolDetected.spool_id,
                     sizeof(req.spool_id) - 1);
             req.lookup_only = true;  // Read-only: enrich display, don't write back
@@ -782,6 +787,7 @@ void ApplicationManager::handleSpoolUpdated(const AppMessage& msg) {
 // ── Blank/Generic Tags ───────────────────────────────────────────────────────
 
 void ApplicationManager::handleBlankTagDetected(const AppMessage& msg) {
+    smartTagEnrichment_ = SmartTagEnrichment{};
     Serial.printf("EVENT: BlankTagDetected - spool_id=%s\n",
         msg.payload.blankTag.spool_id);
 #ifndef NATIVE_TEST
@@ -837,6 +843,7 @@ void ApplicationManager::handleBlankTagDetected(const AppMessage& msg) {
 }
 
 void ApplicationManager::handleGenericTagDetected(const AppMessage& msg) {
+    smartTagEnrichment_ = SmartTagEnrichment{};
     Serial.printf("EVENT: GenericTagDetected - uid=%s\n",
         msg.payload.genericTag.spool_id);
 #ifndef NATIVE_TEST
@@ -963,6 +970,27 @@ void ApplicationManager::handleSpoolmanSynced(const AppMessage& msg) {
         msg.payload.spoolmanSynced.success ? "true" : "false",
         msg.payload.spoolmanSynced.spoolman_id);
 
+#ifndef NATIVE_TEST
+    // A delayed Bambu lookup must not enrich a different spool or write to NFC.
+    if (msg.payload.spoolmanSynced.is_bambu_lookup) {
+        CurrentSpoolState current;
+        if (!NFCManager::getInstance().getCurrentSpoolState(current) ||
+            !current.present || current.kind != TagKind::BambuTag ||
+            strcmp(current.spool_id, msg.payload.spoolmanSynced.spool_id) != 0) return;
+        if (msg.payload.spoolmanSynced.success) {
+            // Cache even on a headless C3, where display_ may be null.
+            smartTagEnrichment_.valid = true;
+            smartTagEnrichment_.spoolman_id = msg.payload.spoolmanSynced.spoolman_id;
+            smartTagEnrichment_.remaining_g = msg.payload.spoolmanSynced.kg_remaining * 1000.0f;
+            smartTagEnrichment_.bed_temp = msg.payload.spoolmanSynced.bed_temp;
+            smartTagEnrichment_.extruder_temp = msg.payload.spoolmanSynced.extruder_temp;
+            smartTagEnrichment_.density = msg.payload.spoolmanSynced.density;
+            smartTagEnrichment_.diameter_mm = msg.payload.spoolmanSynced.diameter_mm;
+            memcpy(smartTagEnrichment_.filament_name, msg.payload.spoolmanSynced.filament_name,
+                   sizeof(smartTagEnrichment_.filament_name));
+        }
+    }
+#endif
     char materialName[32] = {0};
     strncpy(materialName, msg.payload.spoolmanSynced.material_name, sizeof(materialName) - 1);
 
@@ -1143,9 +1171,11 @@ void ApplicationManager::handleSpoolmanSynced(const AppMessage& msg) {
     }
 
     // Write Spoolman ID back to tag if it's new or changed
-    if (msg.payload.spoolmanSynced.success && msg.payload.spoolmanSynced.spoolman_id > 0) {
+    if (!msg.payload.spoolmanSynced.is_bambu_lookup &&
+        msg.payload.spoolmanSynced.success && msg.payload.spoolmanSynced.spoolman_id > 0) {
         CurrentSpoolState state;
-        if (NFCManager::getInstance().getCurrentSpoolState(state) && state.tag_data_valid) {
+        if (NFCManager::getInstance().getCurrentSpoolState(state) && state.tag_data_valid &&
+            state.kind != TagKind::BambuTag) {
             int32_t existingId = -1;
             opt_get_gp_spoolman_id(&state.tag_data, &existingId);
             if (existingId != msg.payload.spoolmanSynced.spoolman_id) {

@@ -3,6 +3,7 @@
 
 struct BambuTagData {
     bool valid = false;
+    char tray_uuid[33] = {}; // Block 9, shared by both chips on one spool
     char material_variant[16] = {};
     char filament_type[16] = {};
     uint8_t color_r = 0, color_g = 0, color_b = 0, color_a = 0;
@@ -18,19 +19,19 @@ struct BambuTagData {
     uint8_t color_extended[16] = {};
 };
 
-static constexpr uint8_t BAMBU_BLOCKS[] = { 1, 2, 4, 5, 6, 13, 14, 16 };
-static constexpr uint8_t BAMBU_BLOCK_COUNT = 8;
+static constexpr uint8_t BAMBU_BLOCKS[] = { 1, 2, 4, 5, 6, 9, 13, 14, 16 };
+static constexpr uint8_t BAMBU_BLOCK_COUNT = 9;
 
 // Indexes into BAMBU_BLOCKS whose contents identify the filament or feed the
 // printer: block 1 material variant, block 2 filament type, block 5 colour /
 // weight / diameter, block 6 drying and nozzle/bed temperatures. A read that
 // misses any of these must be discarded rather than parsed — the rest
-// (block 4 unparsed, 13 date, 14 length, 16 extended colour) may be absent.
+// (block 4 unparsed, 9 tray UUID, 13 date, 14 length, 16 extended colour) may be absent.
 static constexpr uint8_t BAMBU_ESSENTIAL_INDEXES[] = { 0, 1, 3, 4 };
 static constexpr uint8_t BAMBU_ESSENTIAL_COUNT = 4;
 
 
-// Parses the eight blocks into `out`. Returns out.valid — false when the
+// Parses the nine blocks into `out`. Returns out.valid — false when the
 // identity block is empty, so a zeroed/corrupt read is never published.
 bool parseBambuBlocks(const uint8_t blocks[][16], BambuTagData& out);
 

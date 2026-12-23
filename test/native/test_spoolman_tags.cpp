@@ -71,6 +71,18 @@ static void testNormalize() {
     CHECK(!spoolmanNormalizeUid("DEADBEEF", small, sizeof(small)), "too-small output buffer is invalid");
 }
 
+static void testBambuIdentity() {
+    const char* uuid = "0245E89E3C5946D1BEDD3E6324E14AD3";
+    const char* a = spoolmanScanIdentity("bambu", "9A1CE92C", uuid);
+    const char* b = spoolmanScanIdentity("bambu", "4A35ECBF", uuid);
+    CHECK(a && b && strcmp(a, b) == 0, "both physical chips use the same tray UUID");
+    const char* json = R"([{"id":42,"archived":false,"tags":[{"uid":"0245e89e3c5946d1bedd3e6324e14ad3","format":"bambu"}]}])";
+    CHECK(a && walk(json, a).id == 42 && b && walk(json, b).id == 42, "both chips resolve the same native Spoolman tag");
+    CHECK(!spoolmanScanIdentity("bambu", "9A1CE92C", ""), "missing tray UUID never falls back to chip UID");
+    CHECK(!spoolmanScanIdentity("bambu", "9A1CE92C", "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"), "placeholder tray UUID rejected");
+    CHECK(strcmp(spoolmanScanIdentity("OpenPrintTag", "9A1CE92C", uuid), "9A1CE92C") == 0, "non-Bambu identity unchanged");
+}
+
 static void testResolver() {
     printf("-- resolver tiers via the stream walker\n");
 
@@ -1083,6 +1095,7 @@ static void testClockAndBody() {
 int main() {
     printf("=== Spoolman native tag tests ===\n");
     testNormalize();
+    testBambuIdentity();
     testResolver();
     testSupport();
     testLinkDecisions();

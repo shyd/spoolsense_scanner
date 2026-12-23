@@ -15,6 +15,7 @@
 struct AppMessage;
 
 struct SpoolmanSyncRequest {
+    char tray_uuid[33];          // Optional Bambu UUID, only for read-only lookup
     char spool_id[17];           // NFC tag UID hex string
     uint8_t material_type;       // OPT_MATERIAL_TYPE_PLA, etc.
     char manufacturer[33];       // Brand name from tag
@@ -41,6 +42,7 @@ struct SpoolmanSyncRequest {
 };
 
 struct SpoolDetails {
+    char filament_name[64];
     int32_t spoolman_id;
     float remaining_weight_g;
     float initial_weight_g;      // capacity
@@ -174,7 +176,7 @@ public:
 
 private:
     struct SpoolIdCacheEntry {
-        char spool_id[17];
+        char spool_id[33]; // Also supports Bambu tray UUIDs
         int32_t spoolman_id;
     };
 

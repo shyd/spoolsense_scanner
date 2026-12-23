@@ -50,6 +50,18 @@ inline bool spoolmanCanonicalizeUid(char* uid, size_t size) {
     return true;
 }
 
+// NFC hardware UIDs are used for tag access; a Bambu spool has a separate
+// 128-bit identity shared by its two RFID chips. Never fall back to a chip UID
+// for a successfully decoded Bambu tag without a usable tray UUID.
+inline const char* spoolmanScanIdentity(const char* format, const char* chipUid, const char* trayUuid) {
+    if (!format || strcmp(format, "bambu") != 0) return chipUid;
+    if (!trayUuid || strlen(trayUuid) != 32 ||
+        strspn(trayUuid, "0123456789abcdefABCDEF") != 32 ||
+        strcmp(trayUuid, "00000000000000000000000000000000") == 0 ||
+        strcasecmp(trayUuid, "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF") == 0) return nullptr;
+    return trayUuid;
+}
+
 enum class UidMatchSource : uint8_t { None, NfcId, Native };
 
 class SpoolUidMatcher {

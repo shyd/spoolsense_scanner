@@ -1115,6 +1115,9 @@ bool SpoolmanManager::getSpoolDetails(int32_t spoolmanId, SpoolDetails& outDetai
 
     JsonObject fil = doc["filament"];
     if (!fil.isNull()) {
+        const char* filamentName = fil["name"] | "";
+        strncpy(outDetails.filament_name, filamentName, sizeof(outDetails.filament_name) - 1);
+        outDetails.filament_name[sizeof(outDetails.filament_name) - 1] = '\0';
         const char* material = fil["material"] | "";
         if (material[0] == '\0') material = fil["name"] | "";
         strncpy(outDetails.material_type, material, sizeof(outDetails.material_type) - 1);
@@ -1379,9 +1382,18 @@ void SpoolmanManager::processSyncRequest(const SpoolmanSyncRequest& req, AppMess
                                                    req.spool_id);
             }
         }
-        Serial.printf("SpoolmanManager: lookup %s\n", req.spool_id);
+        const bool isBambu = req.tray_uuid[0] != '\0';
+        const char* identity = spoolmanScanIdentity(isBambu ? "bambu" : nullptr,
+                                                    req.spool_id, req.tray_uuid);
+        Serial.printf("SpoolmanManager: lookup %s\n", identity ? identity : "(invalid)");
         SpoolDetails details = {};
-        bool found = lookupSpoolByUid(req.spool_id, details);
+        bool found = identity && lookupSpoolByUid(identity, details);
+        if (isBambu) {
+            LogBuffer::getInstance().logPrintf("Spoolman: Bambu %s -> spool %d\n",
+                identity ? identity : "(invalid)", found ? details.spoolman_id : -1);
+        }
+        memcpy(msg.payload.spoolmanSynced.filament_name, details.filament_name,
+               sizeof(msg.payload.spoolmanSynced.filament_name));
         msg.payload.spoolmanSynced.success = found;
         msg.payload.spoolmanSynced.spoolman_id = found ? details.spoolman_id : -1;
         msg.payload.spoolmanSynced.kg_remaining = found ? details.remaining_weight_g / 1000.0f : 0.0f;
@@ -1451,6 +1463,12 @@ void SpoolmanManager::taskLoop() {
                     sizeof(msg.payload.spoolmanSynced.spool_id) - 1);
             msg.payload.spoolmanSynced.spool_id[sizeof(msg.payload.spoolmanSynced.spool_id) - 1] = '\0';
             msg.payload.spoolmanSynced.is_uid_lookup = req.lookup_only;
+            msg.payload.spoolmanSynced.is_bambu_lookup = req.tray_uuid[0] != '\0';
+            if (msg.payload.spoolmanSynced.is_bambu_lookup) {
+                req.lookup_only = true;
+                req.apply_pending = false;
+                msg.payload.spoolmanSynced.is_uid_lookup = true;
+            }
 
             // One canonical UID for every Spoolman call below. A UID that does
             // not normalize is refused before any lookup: no lookup could find

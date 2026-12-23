@@ -48,16 +48,33 @@ bool parseBambuBlocks(const uint8_t blocks[][16], BambuTagData& out) {
     out.hotend_max = readU16LE(&blocks[4][8]);
     out.hotend_min = readU16LE(&blocks[4][10]);
 
-    // blocks[5] = block 13: Production date (null-terminated ASCII)
-    memcpy(out.production_date, blocks[5], 16);
+    // blocks[5] = block 9: binary tray UUID, identical on both chips.
+    // All-zero/all-FF blocks are not usable identities (including unread data).
+    out.tray_uuid[0] = '\0';
+    bool allZero = true, allFF = true;
+    for (size_t i = 0; i < 16; ++i) {
+        allZero = allZero && blocks[5][i] == 0;
+        allFF = allFF && blocks[5][i] == 0xFF;
+    }
+    if (!allZero && !allFF) {
+        static constexpr char hex[] = "0123456789ABCDEF";
+        for (size_t i = 0; i < 16; ++i) {
+            out.tray_uuid[2 * i] = hex[blocks[5][i] >> 4];
+            out.tray_uuid[2 * i + 1] = hex[blocks[5][i] & 15];
+        }
+        out.tray_uuid[32] = '\0';
+    }
+
+    // blocks[6] = block 13: Production date (null-terminated ASCII)
+    memcpy(out.production_date, blocks[6], 16);
     out.production_date[19] = '\0';
     trimString(out.production_date, 19);
 
-    // blocks[6] = block 14: Filament length (uint16 LE at offset 4, in meters)
-    out.filament_length_m = readU16LE(&blocks[6][4]);
+    // blocks[7] = block 14: Filament length (uint16 LE at offset 4, in meters)
+    out.filament_length_m = readU16LE(&blocks[7][4]);
 
-    // blocks[7] = block 16: Extended color data (raw 16 bytes)
-    memcpy(out.color_extended, blocks[7], 16);
+    // blocks[8] = block 16: Extended color data (raw 16 bytes)
+    memcpy(out.color_extended, blocks[8], 16);
 
     out.valid = (out.filament_type[0] != '\0');
 

@@ -9,7 +9,7 @@
 #include <string.h>
 #include "SpoolmanTags.h"
 
-constexpr size_t SCAN_PING_UID_BUF = 17;            // same as SpoolmanSyncRequest::spool_id
+constexpr size_t SCAN_PING_UID_BUF = 33;            // NFC UID or Bambu 128-bit tray UUID
 constexpr size_t SCAN_PING_SLOTS = 4;
 constexpr uint32_t SCAN_PING_DEBOUNCE_MS = 2000;
 constexpr uint32_t SCAN_PING_MAX_AGE_MS = 10000;    // older reports are dropped, not sent late
@@ -17,7 +17,7 @@ constexpr size_t SCAN_PING_READER_ID_MAX = 64;      // Spoolman: ^[A-Za-z0-9._:-
 constexpr size_t SCAN_PING_NAME_MAX = 64;           // Spoolman: max 64 characters
 constexpr size_t SCAN_PING_FORMAT_MAX = 32;         // Spoolman: max 32 characters
 
-// Body for a 16-char UID, a full reader_id, a 64-byte name that escapes to 6
+// Body for a 32-char UID, a full reader_id, a 64-byte name that escapes to 6
 // bytes per byte, and a full format: every valid input fits.
 constexpr size_t SCAN_PING_BODY_BUF =
     sizeof("{\"uid\":\"") - 1 + (SCAN_PING_UID_BUF - 1) +

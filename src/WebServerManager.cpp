@@ -1661,6 +1661,7 @@ void WebServerManager::serializeBambuTagStatus(JsonDocument& doc) {
     if (!NFCManager::getInstance().getLastBambuTagData(bt) || !bt.valid) return;
 
     JsonObject obj = doc["bambu"].to<JsonObject>();
+    if (bt.tray_uuid[0]) obj["tray_uuid"] = bt.tray_uuid;
     obj["filament_type"] = bt.filament_type;
     obj["material_variant"] = bt.material_variant;
 
@@ -1750,6 +1751,7 @@ void WebServerManager::serializeEnrichment(JsonDocument& doc) {
 
     JsonObject sp = doc["spoolman"].to<JsonObject>();
     sp["spool_id"] = enrichment.spoolman_id;
+    if (enrichment.filament_name[0]) sp["filament_name"] = enrichment.filament_name;
     sp["remaining_g"] = enrichment.remaining_g;
     if (enrichment.bed_temp > 0) sp["bed_temp"] = enrichment.bed_temp;
     if (enrichment.extruder_temp > 0) sp["extruder_temp"] = enrichment.extruder_temp;

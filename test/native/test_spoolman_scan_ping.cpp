@@ -64,8 +64,8 @@ static void testBody() {
     CHECK(allRefused, "every short buffer refused and left empty, never a cut body");
     CHECK(!scanPingBody(b, 0, "04A6", "r", nullptr, nullptr), "zero size refused");
 
-    // Worst case: 16-char uid, 64-char reader id, 64 control bytes, 32-char format
-    std::string uid(16, 'A'), rid(64, 'r'), name(64, '\x01'), fmt(32, 'f');
+    // Worst case: 32-char uid, 64-char reader id, 64 control bytes, 32-char format
+    std::string uid(32, 'A'), rid(64, 'r'), name(64, '\x01'), fmt(32, 'f');
     CHECK(scanPingBody(b, sizeof(b), uid.c_str(), rid.c_str(), name.c_str(), fmt.c_str()),
           "worst-case valid input fits SCAN_PING_BODY_BUF");
     CHECK(strlen(b) + 1 == SCAN_PING_BODY_BUF, "SCAN_PING_BODY_BUF is exactly the worst case");
@@ -176,10 +176,13 @@ static void testMailbox() {
     CHECK(m.push("not-hex", "OpenPrintTag", 3000) == ScanPingPush::BadUid && m.size() == 0, "non-hex uid dropped");
     CHECK(m.push("", nullptr, 3000) == ScanPingPush::BadUid, "empty uid dropped");
     CHECK(m.push(nullptr, nullptr, 3000) == ScanPingPush::BadUid, "null uid dropped");
-    CHECK(m.push("0102030405060708090A", nullptr, 3000) == ScanPingPush::BadUid,
-          "uid longer than 16 hex dropped, never cut");
-    CHECK(m.push("0102030405060708A", nullptr, 3000) == ScanPingPush::BadUid, "17 hex dropped");
-    CHECK(m.push("0102030405060708", nullptr, 3000) == ScanPingPush::Queued, "16 hex fits");
+    CHECK(m.push("0102030405060708090A0B0C0D0E0F1011", nullptr, 3000) == ScanPingPush::BadUid,
+          "uid longer than 32 hex dropped, never cut");
+    CHECK(m.push("0102030405060708090A0B0C0D0E0F101", nullptr, 3000) == ScanPingPush::BadUid, "33 hex dropped");
+    CHECK(m.push("0245E89E3C5946D1BEDD3E6324E14AD3", "bambu", 3000) == ScanPingPush::Queued, "32 hex fits");
+    CHECK(m.pop(e) && strcmp(e.uid, "0245E89E3C5946D1BEDD3E6324E14AD3") == 0, "tray UUID not truncated");
+    CHECK(m.push("0245e89e3c5946d1bedd3e6324e14ad3", "bambu", 3100) == ScanPingPush::Debounced, "same tray UUID debounced");
+    CHECK(m.push("0102030405060708", nullptr, 3200) == ScanPingPush::Queued, "16 hex fits");
     m.clear();
     CHECK(m.push("0A0B0C0D", nullptr, 3500) == ScanPingPush::Queued, "valid uid reported");
     CHECK(m.push("not-hex", nullptr, 3600) == ScanPingPush::BadUid, "then a rejected uid");

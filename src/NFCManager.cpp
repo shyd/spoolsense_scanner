@@ -647,7 +647,7 @@ void NFCManager::handleNewTag(uint8_t* uid, uint8_t uidLength) {
         BambuTagData bambuData;
         bool readOk = readBambuTag(uid, uidLength, bambuData);
 
-        if (readOk) {
+        if (readOk && bambuData.tray_uuid[0]) {
             bambuReadFailCount_ = 0;
         } else if (bambuReadFailCount_ + 1 < BAMBU_MAX_READ_ATTEMPTS) {
             // Not final: leave the tag unmarked and unpublished. The next poll re-activates it
@@ -1309,6 +1309,8 @@ void NFCManager::sendBambuDetectedMessage() {
     strncpy(msg.payload.spoolDetected.spool_id, currentSpool.spool_id,
             sizeof(msg.payload.spoolDetected.spool_id) - 1);
 
+    memcpy(msg.payload.spoolDetected.tray_uuid, bt.tray_uuid,
+           sizeof(msg.payload.spoolDetected.tray_uuid));
     msg.payload.spoolDetected.material_type = materialTypeFromString(bt.filament_type);
     strncpy(msg.payload.spoolDetected.material_name, bt.filament_type,
             sizeof(msg.payload.spoolDetected.material_name) - 1);
@@ -3077,7 +3079,7 @@ bool NFCManager::readBambuTag(const uint8_t* uid, uint8_t uidLength, BambuTagDat
         // read at all. Stop at the first essential failure instead of working
         // through the rest; on a shared SPI bus each further attempt can block
         // for the bus-guard timeout, and the whole read is discarded anyway.
-        // The remaining blocks (4 unparsed, 13 date, 14 length, 16 extended
+        // The remaining blocks (4 unparsed, 9 tray UUID, 13 date, 14 length, 16 extended
         // colour) degrade to zeros without misrepresenting the filament.
         if (failed) {
             if (bambuIsEssentialIndex(i)) {
@@ -3094,5 +3096,11 @@ bool NFCManager::readBambuTag(const uint8_t* uid, uint8_t uidLength, BambuTagDat
 
     // parseBambuBlocks reports validity: a zeroed identity block is never
     // published as a spool.
-    return bambuEssentialBlocksPresent(blockOk) && parseBambuBlocks(blocks, out);
+    if (!bambuEssentialBlocksPresent(blockOk) || !parseBambuBlocks(blocks, out)) return false;
+    if (out.tray_uuid[0]) {
+        LogBuffer::getInstance().logPrintf("Bambu tray_uuid: %s\n", out.tray_uuid);
+    } else {
+        LogBuffer::getInstance().logPrintf("Bambu tray_uuid unavailable; skipping Spoolman association\n");
+    }
+    return true;
 }

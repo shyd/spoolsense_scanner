@@ -50,6 +50,7 @@ enum class AppState { IDLE, MONITORING_PRINT };
 
 struct SmartTagEnrichment {
     bool valid = false;
+    char filament_name[64] = {};
     int32_t spoolman_id = -1;
     float remaining_g = 0.0f;
     int16_t bed_temp = 0;
@@ -59,6 +60,7 @@ struct SmartTagEnrichment {
 };
 
 struct SpoolDetectedPayload {
+    char tray_uuid[33];          // Bambu spool identity (not the hardware UID)
     char spool_id[17];           // UID hex string
     uint8_t material_type;       // OPT_MATERIAL_TYPE_PLA, etc.
     float kg_remaining;          // Remaining weight in kg
@@ -104,6 +106,8 @@ struct GenericTagPayload {
 };
 
 struct SpoolmanSyncedPayload {
+    bool is_bambu_lookup;        // Read-only, correlated by the physical UID
+    char filament_name[64];      // Spoolman filament name, including colour
     char spool_id[17];
     bool success;
     float kg_remaining;          // Remaining weight for LCD display
